@@ -377,6 +377,7 @@ document.addEventListener("click", e => {
   if (view) {
     document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== view);
     document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+    window.scrollTo(0, 0); // chaque écran s'ouvre en haut
     return;
   }
   const { action, id } = e.target.dataset;
