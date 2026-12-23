@@ -4,6 +4,7 @@ Petite application de gestion de salle de sport (HTML, CSS, JavaScript, sans dé
 
 ## Fonctions
 - Membres et abonnements (mensuel, trimestriel, annuel)
+- Modification du nom et du téléphone d'un membre
 - Statut calculé à partir de la date d'expiration
 - Relances WhatsApp avec message prérempli
 - Paiements (Wave, Orange Money, Espèces) et recettes par mois

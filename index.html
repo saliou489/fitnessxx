@@ -91,9 +91,19 @@ dialog form{display:grid;gap:10px}label{display:grid;gap:4px;font-size:12px;font
   <form id="f-member">
     <h2>Nouveau membre</h2>
     <label>Nom complet<input name="name" required></label>
-    <label>Téléphone<input name="phone" required placeholder="77 000 00 00"></label>
+    <label>Téléphone<input name="phone" type="tel" required placeholder="77 000 00 00"></label>
     <label>Formule<select name="plan"></select></label>
     <label>Paiement reçu<select name="method"><option value="">Pas encore payé</option><option>Wave</option><option>Orange Money</option><option>Espèces</option></select></label>
+    <div class="row"><button type="button" data-action="close">Annuler</button><button class="primary">Enregistrer</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-edit">
+  <form id="f-edit">
+    <h2>Modifier le membre</h2>
+    <label>Nom complet<input name="name" required></label>
+    <label>Téléphone<input name="phone" type="tel" required placeholder="77 000 00 00"></label>
+    <p class="muted" id="edit-note"></p>
     <div class="row"><button type="button" data-action="close">Annuler</button><button class="primary">Enregistrer</button></div>
   </form>
 </dialog>
@@ -248,6 +258,16 @@ function phoneNumber(phone) {
   return /^[1-9]\d{10,14}$/.test(num) ? num : "";
 }
 
+// Prévient si le numéro est invalide ou déjà pris ; l'utilisateur peut continuer quand même
+function confirmPhone(phone, id) {
+  const key = s => phoneNumber(s) || s.replace(/\D/g, "");
+  const same = key(phone) && db.members.find(m => m.id !== id && !m.id.startsWith("demo") && key(m.phone) === key(phone));
+  const warnings = [];
+  if (!phoneNumber(phone)) warnings.push("Ce numéro ne semble pas valide : le bouton WhatsApp ne marchera pas.");
+  if (same) warnings.push(`Ce numéro est déjà celui de ${same.name}.`);
+  return !warnings.length || confirm(warnings.join("\n") + "\nEnregistrer quand même ?");
+}
+
 // Lien WhatsApp avec message prérempli (c'est toi qui appuies sur Envoyer)
 function waLink(m) {
   const demo = m.id.startsWith("demo"); // démo : WhatsApp te laisse choisir le contact
@@ -291,7 +311,7 @@ function render() {
   $("list").innerHTML = db.members
     .filter(m => (plain(m.name).includes(q) || (digits && m.phone.replace(/\D/g, "").includes(digits))) && (!f || status(m) === f))
     .map(m => `<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.phone)}</td><td>${PLANS[m.plan].label}</td><td>${show(m.expiry)}</td><td>${badge(status(m))}</td>
-      <td class="row">${waButton(m)}<button data-action="renew" data-id="${esc(m.id)}">${m.expiry ? "Renouveler" : "Encaisser"}</button><button class="danger" data-action="delete" data-id="${esc(m.id)}">Supprimer</button></td></tr>`).join("") || empty(6, "Aucun membre.");
+      <td class="row">${waButton(m)}<button data-action="renew" data-id="${esc(m.id)}">${m.expiry ? "Renouveler" : "Encaisser"}</button><button data-action="edit" data-id="${esc(m.id)}">Modifier</button><button class="danger" data-action="delete" data-id="${esc(m.id)}">Supprimer</button></td></tr>`).join("") || empty(6, "Aucun membre.");
 
   $("methods").innerHTML = [["Total encaissé", db.payments], ...METHODS.map(x => [x, db.payments.filter(p => p.method === x)])]
     .map(([label, list]) => `<div class="card">${label}<b>${money(sum(list))}</b></div>`).join("");
@@ -305,6 +325,7 @@ function render() {
 const options = Object.entries(PLANS).map(([k, p]) => `<option value="${k}">${p.label} (${money(p.price)})</option>`).join("");
 document.querySelectorAll("select[name=plan]").forEach(s => s.innerHTML = options);
 let renewing = null; // id du membre en cours de renouvellement
+let editing = null; // id, nom et téléphone à l'ouverture de la fenêtre « Modifier »
 const member = id => db.members.find(m => m.id === id);
 
 function preview() {
@@ -330,6 +351,15 @@ document.addEventListener("click", e => {
     $("f-renew").plan.value = m.plan;
     preview();
     $("d-renew").showModal();
+  }
+  if (action === "edit") {
+    const m = member(id), f = $("f-edit").elements;
+    editing = { id, name: m.name, phone: m.phone };
+    f.name.value = m.name;
+    f.phone.value = m.phone;
+    $("edit-note").textContent = id.startsWith("demo") ? "Membre de démo : il disparaîtra au premier vrai membre."
+      : "Le nom sera aussi corrigé dans ses anciens paiements.";
+    $("d-edit").showModal();
   }
   if (action === "delete") {
     const m = member(id);
@@ -360,11 +390,33 @@ $("f-member").addEventListener("submit", e => {
   const f = e.target, name = f.elements.name.value.trim(), phone = f.phone.value.trim();
   if (!name || !phone) return alert("Nom et téléphone obligatoires.");
   refresh();
+  if (!confirmPhone(phone)) return;
+  refresh();
   if (db.demo) dropDemo(); // le premier vrai membre remplace la démo
   const m = { id: newId(), name, phone, plan: f.plan.value, expiry: null };
   db.members.unshift(m);
   if (f.method.value) pay(m, m.plan, f.method.value);
   save(); render(); $("d-member").close();
+});
+
+$("f-edit").addEventListener("submit", e => {
+  e.preventDefault();
+  const f = e.target.elements, name = f.name.value.trim(), phone = f.phone.value.trim();
+  if (!name || !phone) return alert("Nom et téléphone obligatoires.");
+  refresh();
+  if (phone !== editing.phone && !confirmPhone(phone, editing.id)) return;
+  refresh();
+  const m = member(editing.id);
+  if (m) {
+    // Seuls les champs changés ici sont écrits : un autre onglet a pu modifier le reste
+    if (phone !== editing.phone) m.phone = phone;
+    if (name !== editing.name) {
+      m.name = name;
+      db.payments.forEach(p => { if (p.memberId === m.id) p.name = name; });
+    }
+    save();
+  } else alert("Ce membre a été supprimé dans un autre onglet.");
+  render(); $("d-edit").close();
 });
 
 $("f-renew").addEventListener("submit", e => {

@@ -28,6 +28,8 @@ Application de gestion d'une salle de sport à Dakar. Interface en français.
   `previousPlan` la formule.
 - Ajouter un vrai membre retire la démo ; « Repartir de zéro » n'efface que la démo.
 - Supprimer un membre garde ses paiements.
+- Modifier un membre : nom et téléphone. Le nom est aussi corrigé dans ses paiements.
+- Numéro invalide ou déjà pris : l'appli prévient, mais on peut enregistrer.
 - WhatsApp : le message est prérempli, l'envoi reste manuel.
 
 ## Contraintes
@@ -38,7 +40,6 @@ Application de gestion d'une salle de sport à Dakar. Interface en français.
 - Dates en heure locale (`iso()`, `toDate()`), pas `toISOString()`.
 
 ## Manques connus
-- Impossible de modifier un membre.
 - Envoi WhatsApp réel et restauration d'une sauvegarde non testés.
 
 ## Façon de travailler
