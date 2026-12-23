@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitnessxx - Gestion de salle de sport</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#0f172a;font-size:14px}
+header{background:#fff;border-bottom:1px solid #e2e8f0;padding:12px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.logo{font-size:20px;font-weight:800}.logo span{color:#4f46e5}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+main{max-width:1000px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+section{min-width:0}
+button,input,select,.btn{font:inherit;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;padding:8px 12px}
+button,.btn{cursor:pointer;font-weight:600;text-decoration:none;display:inline-block}
+.primary,nav button.active{background:#4f46e5;border-color:#4f46e5;color:#fff}
+.danger{color:#e11d48}.wa{color:#047857}
+.card{background:#fff;border:1px solid #eef2f7;border-radius:16px;padding:16px;min-width:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.card b{display:block;font-size:22px;margin-top:4px}
+h2{font-size:15px;margin-bottom:12px}.muted{color:#64748b;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #f1f5f9;white-space:nowrap}
+th{font-size:11px;text-transform:uppercase;color:#64748b}
+.badge{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.actif{background:#ecfdf5;color:#047857}.bientot,.attente{background:#fffbeb;color:#b45309}.expire{background:#fff1f2;color:#be123c}
+#chart{display:flex;gap:10px;align-items:flex-end;height:180px}
+.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:#64748b;gap:4px}
+.bar{width:100%;max-width:44px;background:#6366f1;border-radius:8px 8px 0 0}
+dialog{margin:auto;border:0;border-radius:16px;padding:20px;width:min(380px,92vw)}
+dialog::backdrop{background:rgba(15,23,42,.5)}
+dialog form{display:grid;gap:10px}label{display:grid;gap:4px;font-size:12px;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Fitness<span>xx</span></div>
+  <nav>
+    <button data-view="dashboard" class="active">Tableau de bord</button>
+    <button data-view="members">Membres</button>
+    <button data-view="payments">Paiements</button>
+  </nav>
+</header>
+<main>
+  <div id="demo" class="card row" hidden>
+    <span>Ce sont des données de démo (faux numéros).</span>
+    <button data-action="clear">Repartir de zéro</button>
+  </div>
+
+  <section id="dashboard" class="view">
+    <div class="cards">
+      <div class="card">Membres à jour<b id="k-active"></b></div>
+      <div class="card">À relancer<b id="k-remind"></b></div>
+      <div class="card">Recette du mois<b id="k-month"></b></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Recettes des 6 derniers mois</h2><div id="chart"></div></div>
+    <div class="card" style="margin-top:16px"><h2>Relances à faire</h2><div class="scroll"><table><tbody id="reminders"></tbody></table></div></div>
+  </section>
+
+  <section id="members" class="view" hidden>
+    <div class="card row">
+      <input id="search" placeholder="Nom ou téléphone">
+      <select id="filter">
+        <option value="">Tous les statuts</option><option value="actif">Actif</option><option value="bientot">Expire bientôt</option>
+        <option value="expire">Expiré</option><option value="attente">En attente</option>
+      </select>
+      <button class="primary" data-action="new">+ Nouveau membre</button>
+    </div>
+    <div class="card scroll" style="margin-top:16px">
+      <table><thead><tr><th>Membre</th><th>Téléphone</th><th>Formule</th><th>Expiration</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="list"></tbody></table>
+    </div>
+  </section>
+
+  <section id="payments" class="view" hidden>
+    <div class="cards" id="methods"></div>
+    <div class="card scroll" style="margin-top:16px">
+      <table><thead><tr><th>Date</th><th>Membre</th><th>Formule</th><th>Moyen</th><th>Montant</th><th></th></tr></thead><tbody id="history"></tbody></table>
+    </div>
+    <div class="card row" style="margin-top:16px">
+      <span class="muted">Les données restent dans ce navigateur. Fais une sauvegarde régulièrement.</span>
+      <button data-action="export">Sauvegarder</button>
+      <label class="btn">Restaurer<input id="import" type="file" accept=".json" hidden></label>
+    </div>
+  </section>
+</main>
+
+<dialog id="d-member">
+  <form id="f-member">
+    <h2>Nouveau membre</h2>
+    <label>Nom complet<input name="name" required></label>
+    <label>Téléphone<input name="phone" required placeholder="77 000 00 00"></label>
+    <label>Formule<select name="plan"></select></label>
+    <label>Paiement reçu<select name="method"><option value="">Pas encore payé</option><option>Wave</option><option>Orange Money</option><option>Espèces</option></select></label>
+    <div class="row"><button type="button" data-action="close">Annuler</button><button class="primary">Enregistrer</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-renew">
+  <form id="f-renew">
+    <h2 id="renew-title"></h2>
+    <label>Formule<select name="plan"></select></label>
+    <label>Moyen de paiement<select name="method"><option>Wave</option><option>Orange Money</option><option>Espèces</option></select></label>
+    <p class="muted" id="renew-preview"></p>
+    <div class="row"><button type="button" data-action="close">Annuler</button><button class="primary">Valider le paiement</button></div>
+  </form>
+</dialog>
+
+<script>
+const PLANS = {
+  mensuel: { label: "Mensuel", price: 15000, months: 1 },
+  trimestriel: { label: "Trimestriel", price: 40000, months: 3 },
+  annuel: { label: "Annuel", price: 150000, months: 12 }
+};
+const METHODS = ["Wave", "Orange Money", "Espèces"];
+const SOON = 7; // nombre de jours avant expiration pour relancer
+const KEY = "fitnessxx-v1";
+
+// ---------- Dates (format AAAA-MM-JJ, heure locale) ----------
+const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+const toDate = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const today = () => iso(new Date());
+const show = s => s ? toDate(s).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+const daysLeft = s => Math.round((toDate(s) - toDate(today())) / 86400000);
+
+// Ajoute des mois sans déborder (31 janv. + 1 mois = 28 févr.)
+function addMonths(s, n) {
+  const d = toDate(s), day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return iso(d);
+}
+
+// Le renouvellement repart de l'expiration si elle n'est pas passée, sinon d'aujourd'hui
+function nextExpiry(expiry, plan) {
+  const base = expiry && expiry >= today() ? expiry : today();
+  return addMonths(base, PLANS[plan].months);
+}
+
+// Le statut est calculé, jamais saisi à la main
+function status(m) {
+  if (!m.expiry) return "attente";
+  const n = daysLeft(m.expiry);
+  return n < 0 ? "expire" : n <= SOON ? "bientot" : "actif";
+}
+const LABELS = { actif: "Actif", bientot: "Expire bientôt", expire: "Expiré", attente: "En attente" };
+
+// ---------- Données ----------
+let db = load();
+
+function valid(d) {
+  const date = s => s === null || /^\d{4}-\d{2}-\d{2}$/.test(s);
+  return d && Array.isArray(d.members) && Array.isArray(d.payments)
+    && d.members.every(m => m && typeof m.id === "string" && typeof m.name === "string" && typeof m.phone === "string" && PLANS[m.plan] && date(m.expiry))
+    && d.payments.every(p => p && typeof p.id === "string" && typeof p.name === "string" && PLANS[p.plan] && METHODS.includes(p.method) && Number.isFinite(p.amount) && date(p.date) && p.date && date(p.previous));
+}
+
+function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) {}
+  if (raw === null) return demoData();
+  try { const d = JSON.parse(raw); if (valid(d)) return d; } catch (e) {}
+  // Données abîmées : on en garde une copie avant de repartir
+  try { localStorage.setItem(KEY + "-abime", raw); } catch (e) {}
+  alert("Les données enregistrées sont illisibles. Une copie a été conservée.");
+  return { demo: false, members: [], payments: [] };
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch (e) { alert("Impossible d'enregistrer dans ce navigateur."); }
+}
+
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function pay(member, plan, method) {
+  const previous = member.expiry;
+  member.plan = plan;
+  member.expiry = nextExpiry(previous, plan);
+  db.payments.unshift({ id: newId(), memberId: member.id, name: member.name, plan, method, amount: PLANS[plan].price, date: today(), previous });
+}
+
+function demoData() {
+  const shift = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+  const members = [
+    ["Membre Démo 1", "mensuel", shift(25)], ["Membre Démo 2", "trimestriel", shift(60)],
+    ["Membre Démo 3", "mensuel", shift(3)], ["Membre Démo 4", "mensuel", shift(-10)],
+    ["Membre Démo 5", "mensuel", null]
+  ].map(([name, plan, expiry], i) => ({ id: "demo" + i, name, phone: "00 000 00 0" + (i + 1), plan, expiry }));
+  const payments = members.slice(0, 4).map((m, i) => ({
+    id: "pdemo" + i, memberId: m.id, name: m.name, plan: m.plan, method: METHODS[i % 3],
+    amount: PLANS[m.plan].price, date: addMonths(m.expiry, -PLANS[m.plan].months), previous: null
+  }));
+  return { demo: true, members, payments };
+}
+
+// ---------- Affichage ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = n => n.toLocaleString("fr-FR") + " FCFA";
+const sum = list => list.reduce((s, p) => s + p.amount, 0);
+const badge = s => `<span class="badge ${s}">${LABELS[s]}</span>`;
+const empty = (n, text) => `<tr><td colspan="${n}" class="muted">${text}</td></tr>`;
+
+// Lien WhatsApp avec message prérempli (c'est toi qui appuies sur Envoyer)
+function waLink(m) {
+  let num = m.phone.replace(/\D/g, "");
+  if (num.length === 9 && num[0] === "7") num = "221" + num;
+  const demo = m.id.startsWith("demo"); // démo : WhatsApp te laisse choisir le contact
+  if (demo) num = "";
+  else if (num.length < 11) return "";
+  const s = status(m);
+  const text = s === "attente" ? `Bonjour ${m.name}, votre inscription à Fitnessxx est en attente de paiement.`
+    : s === "expire" ? `Bonjour ${m.name}, votre abonnement Fitnessxx a expiré le ${show(m.expiry)}. À bientôt à la salle !`
+    : `Bonjour ${m.name}, votre abonnement Fitnessxx expire le ${show(m.expiry)}. Pensez à le renouveler.`;
+  return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
+}
+function waButton(m) {
+  const link = waLink(m);
+  return link ? `<a class="btn wa" target="_blank" rel="noopener" href="${esc(link)}">WhatsApp</a>` : `<span class="muted">numéro non valide</span>`;
+}
+
+function render() {
+  $("demo").hidden = !db.demo;
+  const month = today().slice(0, 7);
+  const toRemind = db.members.filter(m => status(m) !== "actif");
+  $("k-active").textContent = db.members.filter(m => ["actif", "bientot"].includes(status(m))).length + " / " + db.members.length;
+  $("k-remind").textContent = toRemind.length;
+  $("k-month").textContent = money(sum(db.payments.filter(p => p.date.startsWith(month))));
+
+  const months = [5, 4, 3, 2, 1, 0].map(i => addMonths(month + "-01", -i));
+  const totals = months.map(d => sum(db.payments.filter(p => p.date.startsWith(d.slice(0, 7)))));
+  const max = Math.max(...totals, 1);
+  $("chart").innerHTML = months.map((d, i) =>
+    `<div class="col" title="${money(totals[i])}"><span>${totals[i] ? totals[i] / 1000 + " k" : "0"}</span><div class="bar" style="height:${totals[i] / max * 75}%"></div>${toDate(d).toLocaleDateString("fr-FR", { month: "short" })}</div>`).join("");
+
+  $("reminders").innerHTML = toRemind.map(m =>
+    `<tr><td>${esc(m.name)}</td><td>${badge(status(m))}</td><td>${show(m.expiry)}</td><td>${waButton(m)}</td></tr>`).join("") || empty(4, "Personne à relancer.");
+
+  const q = $("search").value.trim().toLowerCase(), f = $("filter").value;
+  const digits = q.replace(/\D/g, "");
+  $("list").innerHTML = db.members
+    .filter(m => (m.name.toLowerCase().includes(q) || (digits && m.phone.replace(/\D/g, "").includes(digits))) && (!f || status(m) === f))
+    .map(m => `<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.phone)}</td><td>${PLANS[m.plan].label}</td><td>${show(m.expiry)}</td><td>${badge(status(m))}</td>
+      <td class="row">${waButton(m)}<button data-action="renew" data-id="${esc(m.id)}">${m.expiry ? "Renouveler" : "Encaisser"}</button><button class="danger" data-action="delete" data-id="${esc(m.id)}">Supprimer</button></td></tr>`).join("") || empty(6, "Aucun membre.");
+
+  $("methods").innerHTML = [["Total encaissé", db.payments], ...METHODS.map(x => [x, db.payments.filter(p => p.method === x)])]
+    .map(([label, list]) => `<div class="card">${label}<b>${money(sum(list))}</b></div>`).join("");
+
+  // Annulation possible seulement sur le dernier paiement d'un membre encore présent
+  const seen = new Set();
+  $("history").innerHTML = db.payments.map(p => {
+    const last = !seen.has(p.memberId) && db.members.some(m => m.id === p.memberId);
+    seen.add(p.memberId);
+    return `<tr><td>${show(p.date)}</td><td>${esc(p.name)}</td><td>${PLANS[p.plan].label}</td><td>${p.method}</td><td><b>${money(p.amount)}</b></td>
+      <td>${last ? `<button class="danger" data-action="cancel" data-id="${esc(p.id)}">Annuler</button>` : ""}</td></tr>`;
+  }).join("") || empty(6, "Aucun paiement.");
+}
+
+// ---------- Actions ----------
+const options = Object.entries(PLANS).map(([k, p]) => `<option value="${k}">${p.label} (${money(p.price)})</option>`).join("");
+document.querySelectorAll("select[name=plan]").forEach(s => s.innerHTML = options);
+let renewing = null;
+
+function preview() {
+  $("renew-preview").textContent = "Nouvelle expiration : " + show(nextExpiry(renewing.expiry, $("f-renew").plan.value));
+}
+
+document.addEventListener("click", e => {
+  const view = e.target.dataset.view;
+  if (view) {
+    document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== view);
+    document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+    return;
+  }
+  const { action, id } = e.target.dataset;
+  if (action === "close") e.target.closest("dialog").close();
+  if (action === "new") { $("f-member").reset(); $("d-member").showModal(); }
+  if (action === "renew") {
+    renewing = db.members.find(m => m.id === id);
+    $("renew-title").textContent = renewing.name;
+    $("f-renew").reset();
+    $("f-renew").plan.value = renewing.plan;
+    preview();
+    $("d-renew").showModal();
+  }
+  if (action === "delete") {
+    const m = db.members.find(x => x.id === id);
+    if (confirm(`Supprimer ${m.name} ? Ses paiements restent dans l'historique.`)) { db.members = db.members.filter(x => x.id !== id); save(); render(); }
+  }
+  if (action === "cancel") {
+    const p = db.payments.find(x => x.id === id);
+    if (confirm(`Annuler le paiement de ${money(p.amount)} de ${p.name} ?`)) {
+      db.members.find(m => m.id === p.memberId).expiry = p.previous;
+      db.payments = db.payments.filter(x => x.id !== id);
+      save(); render();
+    }
+  }
+  if (action === "clear" && confirm("Effacer toutes les données affichées ?")) { db = { demo: false, members: [], payments: [] }; save(); render(); }
+  if (action === "export") {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: "application/json" }));
+    a.download = `fitnessxx-${today()}.json`;
+    a.click();
+  }
+});
+
+$("f-member").addEventListener("submit", e => {
+  e.preventDefault();
+  const f = e.target, name = f.elements.name.value.trim(), phone = f.phone.value.trim();
+  if (!name || !phone) return alert("Nom et téléphone obligatoires.");
+  const m = { id: newId(), name, phone, plan: f.plan.value, expiry: null };
+  db.members.unshift(m);
+  if (f.method.value) pay(m, m.plan, f.method.value);
+  save(); render(); $("d-member").close();
+});
+
+$("f-renew").addEventListener("submit", e => {
+  e.preventDefault();
+  pay(renewing, e.target.plan.value, e.target.method.value);
+  save(); render(); $("d-renew").close();
+});
+
+$("f-renew").plan.addEventListener("change", preview);
+$("search").addEventListener("input", render);
+$("filter").addEventListener("change", render);
+$("import").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!valid(d)) throw new Error();
+    if (confirm("Remplacer les données actuelles par cette sauvegarde ?")) { db = d; save(); render(); }
+  } catch (err) { alert("Ce fichier n'est pas une sauvegarde valide."); }
+});
+
+render();
+</script>
+</body>
+</html>
