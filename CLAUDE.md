@@ -46,7 +46,8 @@ Application de gestion d'une salle de sport à Dakar. Interface en français.
 - Dates en heure locale (`iso()`, `toDate()`), pas `toISOString()`.
 
 ## Manques connus
-- Envoi WhatsApp réel et restauration d'une sauvegarde non testés.
+- Non testés : envoi WhatsApp réel, vrai téléphone, Safari et Firefox.
+- Pas de tests automatiques dans le dépôt.
 
 ## Façon de travailler
 - Répondre en français simple, avec des phrases courtes.
