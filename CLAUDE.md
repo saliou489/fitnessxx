@@ -31,6 +31,12 @@ Application de gestion d'une salle de sport à Dakar. Interface en français.
 - Modifier un membre : nom et téléphone. Le nom est aussi corrigé dans ses paiements.
 - Numéro invalide ou déjà pris : l'appli prévient, mais on peut enregistrer.
 - WhatsApp : le message est prérempli, l'envoi reste manuel.
+- Relances triées : expirés, puis bientôt expirés, puis en attente.
+
+## Affichage
+- Jusqu'à 1000 px de large, chaque ligne de tableau devient une fiche. Toute nouvelle
+  cellule a besoin d'un `data-label` (ou de la classe `title` ou `actions`).
+- Sur téléphone : boutons de 44 px de haut au moins, champs en 16 px.
 
 ## Contraintes
 - Le dépôt est public : aucune vraie donnée de membre, aucune clé, aucune sauvegarde JSON.

@@ -10,7 +10,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#0f172a;fon
 header{background:#fff;border-bottom:1px solid #e2e8f0;padding:12px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .logo{font-size:20px;font-weight:800}.logo span{color:#4f46e5}
 nav{display:flex;gap:4px;flex-wrap:wrap}
-main{max-width:1000px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+main{max-width:1160px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 section{min-width:0}
 button,input,select,.btn{font:inherit;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;padding:8px 12px}
 button,.btn{cursor:pointer;font-weight:600;text-decoration:none;display:inline-block}
@@ -18,7 +18,7 @@ button,.btn{cursor:pointer;font-weight:600;text-decoration:none;display:inline-b
 .danger{color:#e11d48}.wa{color:#047857}
 .card{background:#fff;border:1px solid #eef2f7;border-radius:16px;padding:16px;min-width:0}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-.card b{display:block;font-size:22px;margin-top:4px}
+.cards b{display:block;font-size:22px;margin-top:4px}
 h2{font-size:15px;margin-bottom:12px}.muted{color:#64748b;font-size:12px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .scroll{overflow-x:auto}
@@ -33,6 +33,37 @@ dialog{margin:auto;border:0;border-radius:16px;padding:20px;width:min(380px,92vw
 dialog::backdrop{background:rgba(15,23,42,.5)}
 dialog form{display:grid;gap:10px}label{display:grid;gap:4px;font-size:12px;font-weight:600}
 [hidden]{display:none!important}
+:focus-visible,.btn:focus-within{outline:3px solid #a5b4fc;outline-offset:2px}
+.file{position:absolute;width:1px;height:1px;opacity:0}
+dialog .row button{flex:1}
+
+/* Téléphone et tablette : chaque ligne de tableau devient une fiche */
+@media (max-width:1000px){
+  header{position:sticky;top:0;z-index:1;gap:10px}
+  nav{flex:1 1 100%}nav button{flex:1 1 auto;padding:8px 6px}
+  button,input,select,.btn{min-height:44px}
+  input,select{font-size:16px} /* en dessous, l'iPhone zoome tout seul */
+  .btn{display:inline-flex;align-items:center;justify-content:center}
+  .tools>*{flex:1 1 140px}.tools input,.tools .primary{flex-basis:100%}
+  .list{background:none;border:0;padding:0;overflow:visible}
+  table,tbody,tr,td{display:block}thead{display:none}
+  tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:12px}
+  tr{display:flex;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:12px 16px}
+  td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:5px 0;border:0;white-space:normal;overflow-wrap:anywhere}
+  td:empty{display:none}
+  td[data-label]::before{content:attr(data-label);color:#64748b;font-size:12px;flex:none}
+  td.title{font-size:16px;font-weight:700;order:-1}
+  td.actions{padding-top:10px}td.actions>button{flex:1}
+  td.actions .row{flex:1;display:grid;grid-template-columns:1fr 1fr}
+  td.actions .row>:only-child{grid-column:1/-1}
+}
+@media (max-width:600px){
+  main{padding:12px;gap:12px}
+  #dashboard .cards,#payments .cards{grid-template-columns:1fr 1fr}
+  .cards .wide{grid-column:1/-1}
+  #payments .cards b{font-size:17px}
+  #chart{gap:6px;height:150px}
+}
 </style>
 </head>
 <body>
@@ -54,35 +85,35 @@ dialog form{display:grid;gap:10px}label{display:grid;gap:4px;font-size:12px;font
     <div class="cards">
       <div class="card">Membres à jour<b id="k-active"></b></div>
       <div class="card">À relancer<b id="k-remind"></b></div>
-      <div class="card">Recette du mois<b id="k-month"></b></div>
+      <div class="card wide">Recette du mois<b id="k-month"></b></div>
     </div>
     <div class="card" style="margin-top:16px"><h2>Recettes des 6 derniers mois</h2><div id="chart"></div></div>
     <div class="card" style="margin-top:16px"><h2>Relances à faire</h2><div class="scroll"><table><tbody id="reminders"></tbody></table></div></div>
   </section>
 
   <section id="members" class="view" hidden>
-    <div class="card row">
-      <input id="search" placeholder="Nom ou téléphone">
-      <select id="filter">
+    <div class="card row tools">
+      <input id="search" type="search" placeholder="Nom ou téléphone" aria-label="Chercher un membre">
+      <select id="filter" aria-label="Filtrer par statut">
         <option value="">Tous les statuts</option><option value="actif">Actif</option><option value="bientot">Expire bientôt</option>
         <option value="expire">Expiré</option><option value="attente">En attente</option>
       </select>
       <button class="primary" data-action="new">+ Nouveau membre</button>
     </div>
-    <div class="card scroll" style="margin-top:16px">
+    <div class="card scroll list" style="margin-top:16px">
       <table><thead><tr><th>Membre</th><th>Téléphone</th><th>Formule</th><th>Expiration</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="list"></tbody></table>
     </div>
   </section>
 
   <section id="payments" class="view" hidden>
     <div class="cards" id="methods"></div>
-    <div class="card scroll" style="margin-top:16px">
+    <div class="card scroll list" style="margin-top:16px">
       <table><thead><tr><th>Date</th><th>Membre</th><th>Formule</th><th>Moyen</th><th>Montant</th><th></th></tr></thead><tbody id="history"></tbody></table>
     </div>
     <div class="card row" style="margin-top:16px">
       <span class="muted">Les données restent dans ce navigateur. Fais une sauvegarde régulièrement.</span>
       <button data-action="export">Sauvegarder</button>
-      <label class="btn">Restaurer<input id="import" type="file" accept=".json" hidden></label>
+      <label class="btn" style="position:relative">Restaurer<input id="import" type="file" accept=".json" class="file"></label>
     </div>
   </section>
 </main>
@@ -248,6 +279,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const money = n => n.toLocaleString("fr-FR") + " FCFA";
 const sum = list => list.reduce((s, p) => s + p.amount, 0);
 const badge = s => `<span class="badge ${s}">${LABELS[s]}</span>`;
+// Délai en clair : « 3 janv. 2027 (dans 2 j) »
+function since(m) {
+  if (!m.expiry) return "—";
+  const n = daysLeft(m.expiry);
+  return show(m.expiry) + (n < 0 ? ` (il y a ${-n} j)` : n === 0 ? " (aujourd'hui)" : ` (dans ${n} j)`);
+}
 const empty = (n, text) => `<tr><td colspan="${n}" class="muted">${text}</td></tr>`;
 
 // Numéro au format international sans « + », ou "" s'il n'est pas valide
@@ -292,7 +329,9 @@ function render() {
   renderedDay = today();
   $("demo").hidden = !db.demo;
   const month = today().slice(0, 7);
-  const toRemind = db.members.filter(m => status(m) !== "actif");
+  // Les plus urgents d'abord : expirés, puis bientôt expirés, puis en attente
+  const toRemind = db.members.filter(m => status(m) !== "actif")
+    .sort((a, b) => (a.expiry || "9999").localeCompare(b.expiry || "9999"));
   $("k-active").textContent = db.members.filter(m => ["actif", "bientot"].includes(status(m))).length + " / " + db.members.length;
   $("k-remind").textContent = toRemind.length;
   $("k-month").textContent = money(sum(db.payments.filter(p => p.date.startsWith(month))));
@@ -304,21 +343,21 @@ function render() {
     `<div class="col" title="${money(totals[i])}"><span>${totals[i] ? totals[i] / 1000 + " k" : "0"}</span><div class="bar" style="height:${totals[i] / max * 75}%"></div>${toDate(d).toLocaleDateString("fr-FR", { month: "short" })}</div>`).join("");
 
   $("reminders").innerHTML = toRemind.map(m =>
-    `<tr><td>${esc(m.name)}</td><td>${badge(status(m))}</td><td>${show(m.expiry)}</td><td>${waButton(m)}</td></tr>`).join("") || empty(4, "Personne à relancer.");
+    `<tr><td class="title">${esc(m.name)}</td><td data-label="Statut">${badge(status(m))}</td><td data-label="Expiration">${since(m)}</td><td class="actions"><div class="row">${waButton(m)}</div></td></tr>`).join("") || empty(4, "Personne à relancer.");
 
   const q = plain($("search").value.trim()), f = $("filter").value;
   const digits = q.replace(/\D/g, "");
   $("list").innerHTML = db.members
     .filter(m => (plain(m.name).includes(q) || (digits && m.phone.replace(/\D/g, "").includes(digits))) && (!f || status(m) === f))
-    .map(m => `<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.phone)}</td><td>${PLANS[m.plan].label}</td><td>${show(m.expiry)}</td><td>${badge(status(m))}</td>
-      <td class="row">${waButton(m)}<button data-action="renew" data-id="${esc(m.id)}">${m.expiry ? "Renouveler" : "Encaisser"}</button><button data-action="edit" data-id="${esc(m.id)}">Modifier</button><button class="danger" data-action="delete" data-id="${esc(m.id)}">Supprimer</button></td></tr>`).join("") || empty(6, "Aucun membre.");
+    .map(m => `<tr><td class="title"><b>${esc(m.name)}</b></td><td data-label="Téléphone">${esc(m.phone)}</td><td data-label="Formule">${PLANS[m.plan].label}</td><td data-label="Expiration">${show(m.expiry)}</td><td data-label="Statut">${badge(status(m))}</td>
+      <td class="actions"><div class="row">${waButton(m)}<button data-action="renew" data-id="${esc(m.id)}">${m.expiry ? "Renouveler" : "Encaisser"}</button><button data-action="edit" data-id="${esc(m.id)}">Modifier</button><button class="danger" data-action="delete" data-id="${esc(m.id)}">Supprimer</button></div></td></tr>`).join("") || empty(6, "Aucun membre.");
 
   $("methods").innerHTML = [["Total encaissé", db.payments], ...METHODS.map(x => [x, db.payments.filter(p => p.method === x)])]
     .map(([label, list]) => `<div class="card">${label}<b>${money(sum(list))}</b></div>`).join("");
 
   $("history").innerHTML = db.payments.map(p =>
-    `<tr><td>${show(p.date)}</td><td>${esc(p.name)}</td><td>${PLANS[p.plan].label}</td><td>${p.method}</td><td><b>${money(p.amount)}</b></td>
-      <td>${isLast(p) ? `<button class="danger" data-action="cancel" data-id="${esc(p.id)}">Annuler</button>` : ""}</td></tr>`).join("") || empty(6, "Aucun paiement.");
+    `<tr><td data-label="Date">${show(p.date)}</td><td class="title">${esc(p.name)}</td><td data-label="Formule">${PLANS[p.plan].label}</td><td data-label="Moyen">${p.method}</td><td data-label="Montant"><b>${money(p.amount)}</b></td>
+      <td class="actions">${isLast(p) ? `<button class="danger" data-action="cancel" data-id="${esc(p.id)}">Annuler ce paiement</button>` : ""}</td></tr>`).join("") || empty(6, "Aucun paiement.");
 }
 
 // ---------- Actions ----------
