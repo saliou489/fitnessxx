@@ -149,18 +149,23 @@ function status(m) {
 const LABELS = { actif: "Actif", bientot: "Expire bientôt", expire: "Expiré", attente: "En attente" };
 
 // ---------- Données ----------
+let lastRaw = null; // dernier contenu lu ou écrit, pour repérer les changements d'un autre onglet
 let db = load();
 
-function valid(d) {
-  const date = s => s === null || /^\d{4}-\d{2}-\d{2}$/.test(s);
+// strict (restauration) : refuse aussi les dates impossibles, comme 2026-99-99
+function valid(d, strict = false) {
+  const date = s => s === null || (/^\d{4}-\d{2}-\d{2}$/.test(s) && (!strict || iso(toDate(s)) === s));
+  const plan = k => Object.hasOwn(PLANS, k);
   return d && Array.isArray(d.members) && Array.isArray(d.payments)
-    && d.members.every(m => m && typeof m.id === "string" && typeof m.name === "string" && typeof m.phone === "string" && PLANS[m.plan] && date(m.expiry))
-    && d.payments.every(p => p && typeof p.id === "string" && typeof p.name === "string" && PLANS[p.plan] && METHODS.includes(p.method) && Number.isFinite(p.amount) && date(p.date) && p.date && date(p.previous));
+    && d.members.every(m => m && typeof m.id === "string" && typeof m.name === "string" && typeof m.phone === "string" && plan(m.plan) && date(m.expiry))
+    && d.payments.every(p => p && typeof p.id === "string" && typeof p.name === "string" && plan(p.plan) && METHODS.includes(p.method) && Number.isFinite(p.amount) && date(p.date) && p.date && date(p.previous)
+      && (p.previousPlan === undefined || plan(p.previousPlan))); // absent des anciennes sauvegardes
 }
 
 function load() {
   let raw = null;
   try { raw = localStorage.getItem(KEY); } catch (e) {}
+  lastRaw = raw;
   if (raw === null) return demoData();
   try { const d = JSON.parse(raw); if (valid(d)) return d; } catch (e) {}
   // Données abîmées : on en garde une copie avant de repartir
@@ -170,17 +175,47 @@ function load() {
 }
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  const raw = JSON.stringify(db);
+  try { localStorage.setItem(KEY, raw); lastRaw = raw; }
   catch (e) { alert("Impossible d'enregistrer dans ce navigateur."); }
+}
+
+// Reprend les changements faits dans un autre onglet. À appeler avant toute modification.
+function refresh() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw === null || raw === lastRaw) return;
+    const d = JSON.parse(raw);
+    if (valid(d)) { db = d; lastRaw = raw; }
+  } catch (e) {}
+}
+
+// Retire la démo sans toucher aux vrais membres
+function dropDemo() {
+  db.members = db.members.filter(m => !m.id.startsWith("demo"));
+  db.payments = db.payments.filter(p => !String(p.memberId).startsWith("demo"));
+  db.demo = false;
 }
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 function pay(member, plan, method) {
-  const previous = member.expiry;
+  const previous = member.expiry, previousPlan = member.plan;
   member.plan = plan;
   member.expiry = nextExpiry(previous, plan);
-  db.payments.unshift({ id: newId(), memberId: member.id, name: member.name, plan, method, amount: PLANS[plan].price, date: today(), previous });
+  db.payments.unshift({ id: newId(), memberId: member.id, name: member.name, plan, method, amount: PLANS[plan].price, date: today(), previous, previousPlan });
+}
+
+// Seul le dernier paiement d'un membre encore présent est annulable
+const isLast = p => db.payments.find(x => x.memberId === p.memberId) === p && db.members.some(m => m.id === p.memberId);
+
+function cancelPayment(p) {
+  const m = db.members.find(x => x.id === p.memberId);
+  db.payments = db.payments.filter(x => x !== p);
+  // Ancien paiement sans previousPlan : on reprend la formule du paiement d'avant
+  const before = db.payments.find(x => x.memberId === m.id);
+  m.expiry = p.previous;
+  m.plan = p.previousPlan || (before ? before.plan : m.plan);
 }
 
 function demoData() {
@@ -205,13 +240,19 @@ const sum = list => list.reduce((s, p) => s + p.amount, 0);
 const badge = s => `<span class="badge ${s}">${LABELS[s]}</span>`;
 const empty = (n, text) => `<tr><td colspan="${n}" class="muted">${text}</td></tr>`;
 
+// Numéro au format international sans « + », ou "" s'il n'est pas valide
+function phoneNumber(phone) {
+  let num = phone.replace(/\D/g, "").replace(/^00/, "");
+  if (num.length === 9 && num[0] === "7") num = "221" + num;
+  if (num.startsWith("221")) return num.length === 12 ? num : "";
+  return /^[1-9]\d{10,14}$/.test(num) ? num : "";
+}
+
 // Lien WhatsApp avec message prérempli (c'est toi qui appuies sur Envoyer)
 function waLink(m) {
-  let num = m.phone.replace(/\D/g, "");
-  if (num.length === 9 && num[0] === "7") num = "221" + num;
   const demo = m.id.startsWith("demo"); // démo : WhatsApp te laisse choisir le contact
-  if (demo) num = "";
-  else if (num.length < 11) return "";
+  const num = demo ? "" : phoneNumber(m.phone);
+  if (!demo && !num) return "";
   const s = status(m);
   const text = s === "attente" ? `Bonjour ${m.name}, votre inscription à Fitnessxx est en attente de paiement.`
     : s === "expire" ? `Bonjour ${m.name}, votre abonnement Fitnessxx a expiré le ${show(m.expiry)}. À bientôt à la salle !`
@@ -223,7 +264,12 @@ function waButton(m) {
   return link ? `<a class="btn wa" target="_blank" rel="noopener" href="${esc(link)}">WhatsApp</a>` : `<span class="muted">numéro non valide</span>`;
 }
 
+// Minuscules sans accents, pour la recherche
+const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+let renderedDay = "";
 function render() {
+  renderedDay = today();
   $("demo").hidden = !db.demo;
   const month = today().slice(0, 7);
   const toRemind = db.members.filter(m => status(m) !== "actif");
@@ -240,33 +286,30 @@ function render() {
   $("reminders").innerHTML = toRemind.map(m =>
     `<tr><td>${esc(m.name)}</td><td>${badge(status(m))}</td><td>${show(m.expiry)}</td><td>${waButton(m)}</td></tr>`).join("") || empty(4, "Personne à relancer.");
 
-  const q = $("search").value.trim().toLowerCase(), f = $("filter").value;
+  const q = plain($("search").value.trim()), f = $("filter").value;
   const digits = q.replace(/\D/g, "");
   $("list").innerHTML = db.members
-    .filter(m => (m.name.toLowerCase().includes(q) || (digits && m.phone.replace(/\D/g, "").includes(digits))) && (!f || status(m) === f))
+    .filter(m => (plain(m.name).includes(q) || (digits && m.phone.replace(/\D/g, "").includes(digits))) && (!f || status(m) === f))
     .map(m => `<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.phone)}</td><td>${PLANS[m.plan].label}</td><td>${show(m.expiry)}</td><td>${badge(status(m))}</td>
       <td class="row">${waButton(m)}<button data-action="renew" data-id="${esc(m.id)}">${m.expiry ? "Renouveler" : "Encaisser"}</button><button class="danger" data-action="delete" data-id="${esc(m.id)}">Supprimer</button></td></tr>`).join("") || empty(6, "Aucun membre.");
 
   $("methods").innerHTML = [["Total encaissé", db.payments], ...METHODS.map(x => [x, db.payments.filter(p => p.method === x)])]
     .map(([label, list]) => `<div class="card">${label}<b>${money(sum(list))}</b></div>`).join("");
 
-  // Annulation possible seulement sur le dernier paiement d'un membre encore présent
-  const seen = new Set();
-  $("history").innerHTML = db.payments.map(p => {
-    const last = !seen.has(p.memberId) && db.members.some(m => m.id === p.memberId);
-    seen.add(p.memberId);
-    return `<tr><td>${show(p.date)}</td><td>${esc(p.name)}</td><td>${PLANS[p.plan].label}</td><td>${p.method}</td><td><b>${money(p.amount)}</b></td>
-      <td>${last ? `<button class="danger" data-action="cancel" data-id="${esc(p.id)}">Annuler</button>` : ""}</td></tr>`;
-  }).join("") || empty(6, "Aucun paiement.");
+  $("history").innerHTML = db.payments.map(p =>
+    `<tr><td>${show(p.date)}</td><td>${esc(p.name)}</td><td>${PLANS[p.plan].label}</td><td>${p.method}</td><td><b>${money(p.amount)}</b></td>
+      <td>${isLast(p) ? `<button class="danger" data-action="cancel" data-id="${esc(p.id)}">Annuler</button>` : ""}</td></tr>`).join("") || empty(6, "Aucun paiement.");
 }
 
 // ---------- Actions ----------
 const options = Object.entries(PLANS).map(([k, p]) => `<option value="${k}">${p.label} (${money(p.price)})</option>`).join("");
 document.querySelectorAll("select[name=plan]").forEach(s => s.innerHTML = options);
-let renewing = null;
+let renewing = null; // id du membre en cours de renouvellement
+const member = id => db.members.find(m => m.id === id);
 
 function preview() {
-  $("renew-preview").textContent = "Nouvelle expiration : " + show(nextExpiry(renewing.expiry, $("f-renew").plan.value));
+  const m = member(renewing);
+  if (m) $("renew-preview").textContent = "Nouvelle expiration : " + show(nextExpiry(m.expiry, $("f-renew").plan.value));
 }
 
 document.addEventListener("click", e => {
@@ -280,27 +323,31 @@ document.addEventListener("click", e => {
   if (action === "close") e.target.closest("dialog").close();
   if (action === "new") { $("f-member").reset(); $("d-member").showModal(); }
   if (action === "renew") {
-    renewing = db.members.find(m => m.id === id);
-    $("renew-title").textContent = renewing.name;
+    const m = member(id);
+    renewing = id;
+    $("renew-title").textContent = m.name;
     $("f-renew").reset();
-    $("f-renew").plan.value = renewing.plan;
+    $("f-renew").plan.value = m.plan;
     preview();
     $("d-renew").showModal();
   }
   if (action === "delete") {
-    const m = db.members.find(x => x.id === id);
-    if (confirm(`Supprimer ${m.name} ? Ses paiements restent dans l'historique.`)) { db.members = db.members.filter(x => x.id !== id); save(); render(); }
+    const m = member(id);
+    if (confirm(`Supprimer ${m.name} ? Ses paiements restent dans l'historique.`)) { refresh(); db.members = db.members.filter(x => x.id !== id); save(); render(); }
   }
   if (action === "cancel") {
     const p = db.payments.find(x => x.id === id);
     if (confirm(`Annuler le paiement de ${money(p.amount)} de ${p.name} ?`)) {
-      db.members.find(m => m.id === p.memberId).expiry = p.previous;
-      db.payments = db.payments.filter(x => x.id !== id);
-      save(); render();
+      refresh();
+      const current = db.payments.find(x => x.id === id);
+      if (current && isLast(current)) { cancelPayment(current); save(); }
+      else alert("Ce paiement n'est plus annulable : il a changé dans un autre onglet.");
+      render();
     }
   }
-  if (action === "clear" && confirm("Effacer toutes les données affichées ?")) { db = { demo: false, members: [], payments: [] }; save(); render(); }
+  if (action === "clear" && confirm("Effacer les données de démo ?")) { refresh(); dropDemo(); save(); render(); }
   if (action === "export") {
+    refresh();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: "application/json" }));
     a.download = `fitnessxx-${today()}.json`;
@@ -312,6 +359,8 @@ $("f-member").addEventListener("submit", e => {
   e.preventDefault();
   const f = e.target, name = f.elements.name.value.trim(), phone = f.phone.value.trim();
   if (!name || !phone) return alert("Nom et téléphone obligatoires.");
+  refresh();
+  if (db.demo) dropDemo(); // le premier vrai membre remplace la démo
   const m = { id: newId(), name, phone, plan: f.plan.value, expiry: null };
   db.members.unshift(m);
   if (f.method.value) pay(m, m.plan, f.method.value);
@@ -320,8 +369,11 @@ $("f-member").addEventListener("submit", e => {
 
 $("f-renew").addEventListener("submit", e => {
   e.preventDefault();
-  pay(renewing, e.target.plan.value, e.target.method.value);
-  save(); render(); $("d-renew").close();
+  refresh();
+  const m = member(renewing);
+  if (m) { pay(m, e.target.plan.value, e.target.method.value); save(); }
+  else alert("Ce membre a été supprimé dans un autre onglet.");
+  render(); $("d-renew").close();
 });
 
 $("f-renew").plan.addEventListener("change", preview);
@@ -333,10 +385,16 @@ $("import").addEventListener("change", async e => {
   if (!file) return;
   try {
     const d = JSON.parse(await file.text());
-    if (!valid(d)) throw new Error();
+    if (!valid(d, true)) throw new Error();
     if (confirm("Remplacer les données actuelles par cette sauvegarde ?")) { db = d; save(); render(); }
   } catch (err) { alert("Ce fichier n'est pas une sauvegarde valide."); }
 });
+
+// Reste à jour quand un autre onglet enregistre, et quand le jour change
+function sync() { refresh(); render(); if ($("d-renew").open) preview(); }
+window.addEventListener("storage", e => { if (e.key === KEY) sync(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+setInterval(() => { if (today() !== renderedDay) sync(); }, 60000);
 
 render();
 </script>
